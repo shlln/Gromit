@@ -3,5 +3,5 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="Gromit.vcxproj" />
+  <Project Path="Gromit.vcxproj" Id="51c33927-21f0-475b-bdf4-01c2cb20fbea" />
 </Solution>

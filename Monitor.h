@@ -53,5 +53,5 @@ public:
 	 * Detect suspicious activities inside this process
 	 * e.g. loaded moudles
 	 */
-	 // void CheckDllSignature();
+	 void CheckDllSignature();
 };

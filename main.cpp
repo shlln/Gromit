@@ -13,6 +13,7 @@ int main(void) {
 	while (1) {
 		printf("-------- SCAN --------\n");
 		pr.DetectHandleOpen();
+		pr.CheckDllSignature();
 		std::this_thread::sleep_for(std::chrono::seconds(2));
 	}
 	return 0;

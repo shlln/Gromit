@@ -5,6 +5,7 @@
 #include <appmodel.h>
 #include <mscat.h>
 #include <tchar.h>
+#include <Psapi.h>
 #include <tlhelp32.h>
 #include <wincrypt.h>
 #include <winternl.h>
@@ -447,4 +448,26 @@ bool Monitor::IsAllowed(
 			return true;
 
 	return false;
+}
+
+void Monitor::CheckDllSignature() {
+	const HANDLE hProc = GetCurrentProcess();
+	DWORD cbNeeded = 0;
+	std::vector<HMODULE> hModules;
+	if (!EnumProcessModules(hProc, NULL, 0, &cbNeeded)) {
+		wprintf(L"[X] EnumProcessModules failed: %lu\n", GetLastError());
+		return;
+	}
+	do {
+		hModules.resize(cbNeeded / sizeof(HMODULE));
+		if (!EnumProcessModules(hProc, hModules.data(), cbNeeded, &cbNeeded)) {
+			wprintf(L"[X] EnumProcessModules failed: %lu\n", GetLastError());
+			return;
+		}
+	} while (cbNeeded > hModules.size() * sizeof(HMODULE));
+	hModules.resize(cbNeeded / sizeof(HMODULE));
+
+	for (auto i = 0; i < hModules.size(); ++i) {
+		auto hMod = hModules[i];
+	}
 }
