@@ -469,5 +469,13 @@ void Monitor::CheckDllSignature() {
 
 	for (auto i = 0; i < hModules.size(); ++i) {
 		auto hMod = hModules[i];
+		wchar_t path[MAX_PATH];
+		auto len = GetModuleFileNameW(hMod, path, MAX_PATH);
+		if (len == 0 || len == MAX_PATH)
+			continue;
+		std::wstring signer;
+		auto status = VerifySigner(path, signer);
+		if (status != ERROR_SUCCESS)
+			wprintf(L"[X] 0x%08lx %s\n", status, path);
 	}
 }
