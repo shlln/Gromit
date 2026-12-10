@@ -11,19 +11,19 @@
 
 class AntiDebug {
 public:
-	/*
-	* Use Win32 APIs that check system structures in the process memory for particular
-	* flags that indicate the process is being debugged right now.
-	*/
-	bool IsDebuggerPresent();
-	bool CheckRemoteDebuggerPresent();
-	bool IsDebuggerPresent_DebugPort();
-	bool IsDebuggerPresent_ProcessDebugFlags();
+    /*
+    * Use Win32 APIs that check system structures in the process memory for particular
+    * flags that indicate the process is being debugged right now.
+    */
+    bool IsDebuggerPresent();
+    bool CheckRemoteDebuggerPresent();
+    bool IsDebuggerPresent_DebugPort();
+    bool IsDebuggerPresent_ProcessDebugFlags();
 
-	/*
-	* Examine the process memory manually without using special debug API functions.
-	*/
-	bool IsDebuggerPresent_PEB();
-	bool IsDebuggerPresent_NtGlobalFlag();
-	bool IsDebuggerPresent_HeapFlags();
+    /*
+    * Examine the process memory manually without using special debug API functions.
+    */
+    bool IsDebuggerPresent_PEB();
+    bool IsDebuggerPresent_NtGlobalFlag();
+    bool IsDebuggerPresent_HeapFlags();
 };
