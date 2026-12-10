@@ -30,28 +30,30 @@ typedef struct _SYSTEM_HANDLE_INFORMATION_EX {
 bool EnableDebugPrivilege();
 
 class Monitor {
-public:
+  public:
 	/*
 	 * Detect suspicious activities outside this process
 	 * e.g. other processe
 	 */
 	void DetectHandleOpen();
 
-private:
+  private:
 	/*
 	 * Code Sign
 	 */
-	const wchar_t* CheckEntry(DWORD, std::wstring&);
-	LONG VerifySigner(const wchar_t*, std::wstring&);
-	LONG VerifyEmbeddedSigner(const wchar_t*, std::wstring&, bool);
-	LONG VerifyCatalogSigner(const wchar_t*, std::wstring&, bool);
+	const wchar_t *CheckEntry(DWORD, std::wstring &);
+	LONG VerifySigner(const wchar_t *, std::wstring &);
+	LONG VerifyEmbeddedSigner(const wchar_t *, std::wstring &, bool);
+	LONG VerifyCatalogSigner(const wchar_t *, std::wstring &, bool);
 	std::wstring GetSigner(HANDLE);
-	bool IsAllowed(const wchar_t*, const wchar_t*, const std::wstring&);
+	bool IsAllowed(const wchar_t *, const wchar_t *, const std::wstring &);
+	bool IsAllowedDll(const wchar_t *, const std::wstring &);
 
-public:
+  public:
 	/*
 	 * Detect suspicious activities inside this process
 	 * e.g. loaded moudles
 	 */
-	 void CheckDllSignature();
+	void CheckDllSignature();
+	void DetectExecOutsideImage();
 };

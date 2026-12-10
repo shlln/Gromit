@@ -1,11 +1,11 @@
 #include "Monitor.h"
 
+#include <Psapi.h>
 #include <SoftPub.h>
 #include <WinTrust.h>
 #include <appmodel.h>
 #include <mscat.h>
 #include <tchar.h>
-#include <Psapi.h>
 #include <tlhelp32.h>
 #include <wincrypt.h>
 #include <winternl.h>
@@ -13,12 +13,24 @@
 #pragma comment(lib, "wintrust.lib")
 #pragma comment(lib, "crypt32.lib")
 
+namespace {
+struct Rule {
+	std::wstring path;
+	const wchar_t *signer;
+};
+struct PkgRule {
+	const wchar_t *family;
+	const wchar_t *file;
+	const wchar_t *signer;
+};
+} // namespace
+
 bool EnableDebugPrivilege() {
 	HANDLE hToken;
 	if (!OpenProcessToken(
-		GetCurrentProcess(),
-		TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
-		&hToken))
+			GetCurrentProcess(),
+			TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
+			&hToken))
 		return false;
 
 	TOKEN_PRIVILEGES tp{};
@@ -40,7 +52,7 @@ bool EnableDebugPrivilege() {
 }
 
 void Monitor::DetectHandleOpen() {
-	typedef NTSTATUS(NTAPI* TNtQuerySystemInformation)(
+	typedef NTSTATUS(NTAPI * TNtQuerySystemInformation)(
 		SYSTEM_INFORMATION_CLASS SystemInformationClass,
 		PVOID SystemInformation,
 		ULONG SystemInformationLength,
@@ -68,12 +80,12 @@ void Monitor::DetectHandleOpen() {
 			} while (status == STATUS_INFO_LENGTH_MISMATCH);
 
 			if (hSelf && NT_SUCCESS(status)) {
-				auto info = reinterpret_cast<SYSTEM_HANDLE_INFORMATION_EX*>(
+				auto info = reinterpret_cast<SYSTEM_HANDLE_INFORMATION_EX *>(
 					buffer.data());
 				const HANDLE myPid = ULongToHandle(GetCurrentProcessId());
 				PVOID myObj = nullptr;
 				for (auto i = 0; i < info->NumberOfHandles; ++i) {
-					const auto& entry = info->Handles[i];
+					const auto &entry = info->Handles[i];
 					if (entry.UniqueProcessId == myPid &&
 						entry.HandleValue == hSelf) {
 						myObj = entry.Object;
@@ -83,30 +95,31 @@ void Monitor::DetectHandleOpen() {
 
 				if (!myObj) {
 					printf("Object addresses are hidden\n");
-				}
-				else {
+				} else {
 					for (auto i = 0; i < info->NumberOfHandles; ++i) {
-						const auto& entry = info->Handles[i];
+						const auto &entry = info->Handles[i];
 						if (entry.UniqueProcessId != myPid &&
 							entry.Object == myObj) {
 							const int grantedAccess =
 								entry.GrantedAccess &
 								(PROCESS_VM_READ | PROCESS_VM_WRITE |
-									PROCESS_VM_OPERATION | PROCESS_CREATE_THREAD);
+								 PROCESS_VM_OPERATION | PROCESS_CREATE_THREAD);
 
-							// If the process does not have READ, WRITE, OPERATION
-							// and CREATE_THREAD permissions, it is allowed
+							// If the process does not have READ, WRITE,
+							// OPERATION and CREATE_THREAD permissions, it is
+							// allowed
 							if (!grantedAccess)
 								continue;
 
 							// If the process is SYSTEM (PID 4), it is allowed
-							if ((DWORD)entry.UniqueProcessId == 4)
+							if (HandleToULong(entry.UniqueProcessId) == 4)
 								continue;
 
-							// Verify signature and check it against the allowlist
+							// Verify signature and check it against the
+							// allowlist
 							DWORD pid = HandleToULong(entry.UniqueProcessId);
 							std::wstring path;
-							const wchar_t* reason = CheckEntry(pid, path);
+							const wchar_t *reason = CheckEntry(pid, path);
 							if (reason)
 								wprintf(
 									L"[X] PID %lu\taccess 0x%08lx %s (%s)\n",
@@ -124,7 +137,7 @@ void Monitor::DetectHandleOpen() {
 	}
 }
 
-const wchar_t* Monitor::CheckEntry(DWORD pid, std::wstring& path) {
+const wchar_t *Monitor::CheckEntry(DWORD pid, std::wstring &path) {
 	auto hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
 	if (!hProc) {
 		return L"OpenProcess Failed";
@@ -155,7 +168,7 @@ const wchar_t* Monitor::CheckEntry(DWORD pid, std::wstring& path) {
 	return nullptr;
 }
 
-LONG Monitor::VerifySigner(const wchar_t* path, std::wstring& signer) {
+LONG Monitor::VerifySigner(const wchar_t *path, std::wstring &signer) {
 	auto status = VerifyEmbeddedSigner(path, signer, true);
 	if (status == TRUST_E_NOSIGNATURE)
 		status = VerifyCatalogSigner(path, signer, true);
@@ -163,7 +176,7 @@ LONG Monitor::VerifySigner(const wchar_t* path, std::wstring& signer) {
 }
 
 LONG Monitor::VerifyEmbeddedSigner(
-	const wchar_t* path, std::wstring& signer, bool isStrong) {
+	const wchar_t *path, std::wstring &signer, bool isStrong) {
 	WINTRUST_FILE_INFO wfi;
 	memset(&wfi, 0, sizeof(wfi));
 	wfi.cbStruct = sizeof(wfi);
@@ -240,7 +253,7 @@ Cleanup:
 }
 
 LONG Monitor::VerifyCatalogSigner(
-	const wchar_t* path, std::wstring& signer, bool isStrong) {
+	const wchar_t *path, std::wstring &signer, bool isStrong) {
 	HCATADMIN hCatAdmin = nullptr;
 	HCATINFO hCatInfo = nullptr;
 	PBYTE hashData = nullptr;
@@ -256,23 +269,22 @@ LONG Monitor::VerifyCatalogSigner(
 		cssp.dwInfoChoice = CERT_STRONG_SIGN_OID_INFO_CHOICE;
 		cssp.pszOID = (LPSTR)szOID_CERT_STRONG_SIGN_OS_CURRENT;
 		if (!CryptCATAdminAcquireContext2(
-			&hCatAdmin,
-			NULL,
-			BCRYPT_SHA256_ALGORITHM,
-			&cssp,
-			0)) {
+				&hCatAdmin,
+				NULL,
+				BCRYPT_SHA256_ALGORITHM,
+				&cssp,
+				0)) {
 			status = HRESULT_FROM_WIN32(GetLastError());
 			goto Cleanup;
 		}
-	}
-	else {
+	} else {
 		// 1. Open a handle to the system catalog database
 		if (!CryptCATAdminAcquireContext2(
-			&hCatAdmin,
-			NULL,
-			BCRYPT_SHA256_ALGORITHM,
-			NULL,
-			0)) {
+				&hCatAdmin,
+				NULL,
+				BCRYPT_SHA256_ALGORITHM,
+				NULL,
+				0)) {
 			status = HRESULT_FROM_WIN32(GetLastError());
 			goto Cleanup;
 		}
@@ -292,11 +304,11 @@ LONG Monitor::VerifyCatalogSigner(
 	}
 	// 2. Compute the file's hash
 	if (!CryptCATAdminCalcHashFromFileHandle2(
-		hCatAdmin,
-		hFile,
-		&hashLen,
-		NULL,
-		NULL)) {
+			hCatAdmin,
+			hFile,
+			&hashLen,
+			NULL,
+			NULL)) {
 		status = HRESULT_FROM_WIN32(GetLastError());
 		goto Cleanup;
 	}
@@ -308,11 +320,11 @@ LONG Monitor::VerifyCatalogSigner(
 	}
 
 	if (!CryptCATAdminCalcHashFromFileHandle2(
-		hCatAdmin,
-		hFile,
-		&hashLen,
-		hashData,
-		NULL)) {
+			hCatAdmin,
+			hFile,
+			&hashLen,
+			hashData,
+			NULL)) {
 		status = HRESULT_FROM_WIN32(GetLastError());
 		goto Cleanup;
 	}
@@ -410,43 +422,54 @@ std::wstring Monitor::GetSigner(HANDLE hWVTStateData) {
 }
 
 bool Monitor::IsAllowed(
-	const wchar_t* path, const wchar_t* family, const std::wstring& signer) {
+	const wchar_t *path, const wchar_t *family, const std::wstring &signer) {
 	/* a. fixed path + signer */
 	wchar_t sysDir[MAX_PATH];
 	GetSystemDirectoryW(sysDir, _countof(sysDir));
 	const std::wstring sys = sysDir;
-	struct Rule {
-		std::wstring path;
-		const wchar_t* signer;
-	};
 	const Rule rules[] = {
 		/* embedded signatures */
-		{ sys + L"\\csrss.exe", L"Microsoft Windows Publisher" },
+		{sys + L"\\csrss.exe", L"Microsoft Windows Publisher"},
 
 		/* catalog signatures */
-		{ sys + L"\\conhost.exe", L"Microsoft Windows" },
+		{sys + L"\\conhost.exe", L"Microsoft Windows"},
 	};
-	for (const auto& r : rules)
+	for (const auto &r : rules)
 		if (_wcsicmp(path, r.path.c_str()) == 0 && signer == r.signer)
 			return true;
 
 	/* b. packaged app: path contains a version */
-	struct PkgRule {
-		const wchar_t* family;
-		const wchar_t* file;
-		const wchar_t* signer;
-	};
 	const PkgRule pkgRules[] = {
-		{ L"Microsoft.WindowsTerminal_8wekyb3d8bbwe",
+		{L"Microsoft.WindowsTerminal_8wekyb3d8bbwe",
 		 L"OpenConsole.exe",
-		 L"Microsoft Corporation" } };
-	const wchar_t* file = wcsrchr(path, L'\\');
+		 L"Microsoft Corporation"}};
+	const wchar_t *file = wcsrchr(path, L'\\');
 	file = file ? file + 1 : path;
-	for (const auto& r : pkgRules)
+	for (const auto &r : pkgRules)
 		if (_wcsicmp(family, r.family) == 0 && _wcsicmp(file, r.file) == 0 &&
 			signer == r.signer)
 			return true;
 
+	return false;
+}
+
+// TODO: WinSxS 처리 필요. comctl32이 계속 검출됨
+bool Monitor::IsAllowedDll(const wchar_t *path, const std::wstring &signer) {
+	// folder + signer
+	wchar_t sysDir[MAX_PATH];
+	GetSystemDirectoryW(sysDir, _countof(sysDir));
+	const std::wstring sys = sysDir;
+	const Rule rules[] = {
+		{sys, L"Microsoft Windows"},
+		{sys, L"Microsoft Windows Software Compatibility Publisher"},
+		{sys, L"Microsoft Corporation"}};
+	for (const auto &r : rules) {
+		const size_t n = r.path.size();
+		// block folders e.g. System32evil or System32\xxx
+		if (_wcsnicmp(path, r.path.c_str(), n) == 0 && path[n] == L'\\' &&
+			!wcschr(path + n + 1, L'\\') && signer == r.signer)
+			return true;
+	}
 	return false;
 }
 
@@ -477,5 +500,30 @@ void Monitor::CheckDllSignature() {
 		auto status = VerifySigner(path, signer);
 		if (status != ERROR_SUCCESS)
 			wprintf(L"[X] 0x%08lx %s\n", status, path);
+		else if (!IsAllowedDll(path, signer))
+			wprintf(L"[X] not in allowlist: %s (%s)\n", path, signer.c_str());
+	}
+}
+
+void Monitor::DetectExecOutsideImage() {
+	SYSTEM_INFO si;
+	GetSystemInfo(&si);
+	const DWORD execMask = PAGE_EXECUTE | PAGE_EXECUTE_READ |
+						   PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+	MEMORY_BASIC_INFORMATION mbi;
+	BYTE *addr = (BYTE *)si.lpMinimumApplicationAddress;
+	while (addr < si.lpMaximumApplicationAddress &&
+		   VirtualQuery(addr, &mbi, sizeof(mbi))) {
+		if (mbi.State == MEM_COMMIT && mbi.Type != MEM_IMAGE &&
+			(mbi.Protect & execMask)) {
+			wprintf(
+				L"[X] exec outside image: %p size 0x%zx protect 0x%lx type "
+				L"0x%lx\n",
+				mbi.BaseAddress,
+				mbi.RegionSize,
+				mbi.Protect,
+				mbi.Type);
+		}
+		addr = (BYTE *)mbi.BaseAddress + mbi.RegionSize;
 	}
 }
