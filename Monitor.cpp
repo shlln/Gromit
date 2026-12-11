@@ -537,8 +537,8 @@ void Monitor::DetectTextPatch() {
     PBYTE textStart = nullptr;
     DWORD textSize = 0;
     for (int i = 0; i < pnh->FileHeader.NumberOfSections; ++i, ++psh) {
-        // Debug 빌드에서 .textbss는 쓰기 권한을 가지고 있음
-        if (psh->Characteristics & IMAGE_SCN_MEM_EXECUTE &&
+        // Debug 빌드에서 .textbss는 쓰기 권한을 가지고 있기 때문에 제외
+        if ((psh->Characteristics & IMAGE_SCN_MEM_EXECUTE) &&
             !(psh->Characteristics & IMAGE_SCN_MEM_WRITE)) {
             textStart = base + psh->VirtualAddress;
             textSize = psh->Misc.VirtualSize;

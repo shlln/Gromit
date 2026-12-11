@@ -32,14 +32,13 @@ bool EnableDebugPrivilege();
 class Monitor {
 public:
     /*
-     * Detect suspicious activities outside this process
-     * e.g. other processe
+     * 프로세스 외부의 의심되는 행위들 감지
      */
     void DetectHandleOpen();
 
 private:
     /*
-     * Code Sign
+     * 서명 검증 관련
      */
     const wchar_t *CheckEntry(DWORD, std::wstring &);
     LONG VerifySigner(const wchar_t *, std::wstring &);
@@ -51,8 +50,7 @@ private:
 
 public:
     /*
-     * Detect suspicious activities inside this process
-     * e.g. loaded moudles
+     * 프로세스 내부의 의심되는 행위들 감지
      */
     void CheckDllSignature();
     void DetectExecOutsideImage();
