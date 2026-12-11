@@ -56,4 +56,5 @@ public:
      */
     void CheckDllSignature();
     void DetectExecOutsideImage();
+    void DetectTextPatch();
 };
