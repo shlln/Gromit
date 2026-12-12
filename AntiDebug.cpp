@@ -3,6 +3,30 @@
 #include <Windows.h>
 #include <winternl.h>
 #include <VersionHelpers.h>
+#include <wchar.h>
+
+namespace {
+struct Check {
+    const char *name;
+    bool (AntiDebug::*fn)();
+};
+}
+
+void AntiDebug::DetectDebugger() {
+    const Check checks[] = {
+        {"IsDebuggerPresent", &AntiDebug::IsDebuggerPresent},
+        {"CheckRemoteDebuggerPresent", &AntiDebug::CheckRemoteDebuggerPresent},
+        {"IsDebuggerPresent_DebugPort", &AntiDebug::IsDebuggerPresent_DebugPort},
+        {"IsDebuggerPresent_ProcessDebugFlags", &AntiDebug::IsDebuggerPresent_ProcessDebugFlags},
+        {"IsDebuggerPresent_PEB", &AntiDebug::IsDebuggerPresent_PEB},
+        {"IsDebuggerPresent_NtGlobalFlag", &AntiDebug::IsDebuggerPresent_NtGlobalFlag},
+        {"IsDebuggerPresent_HeapFlags", &AntiDebug::IsDebuggerPresent_HeapFlags}
+    };
+    for (const auto &c : checks) {
+        if ((this->*c.fn)())
+            wprintf(L"[X] debugger detected: %s\n", c.name);
+    }
+}
 
 bool AntiDebug::IsDebuggerPresent() {
     return ::IsDebuggerPresent();
@@ -77,8 +101,8 @@ bool AntiDebug::IsDebuggerPresent_ProcessDebugFlags() {
 }
 
 /*
-* Reads PEB->BeingDebugged directly, so this check still works even if IsDebuggerPresent is hooked.
-* Note: does not protect against BeingDebugged being patched to 0.
+* PEB->BeingDebugged를 직접 읽음. IsDebuggerPresent API를 후킹해도 정상 동작함
+* 단, BeingDebugged를 아예 0으로 패치해버리면 의미없음
 */
 bool AntiDebug::IsDebuggerPresent_PEB() {
 #ifndef _WIN64
@@ -106,7 +130,7 @@ bool AntiDebug::IsDebuggerPresent_NtGlobalFlag() {
 }
 
 /*
-* For the NT heap only. Not applicable to the segment heap.
+* NT heap 전용. segment heap은 해당 없음
 */
 bool AntiDebug::IsDebuggerPresent_HeapFlags() {
 #ifndef _WIN64
@@ -122,7 +146,7 @@ bool AntiDebug::IsDebuggerPresent_HeapFlags() {
     DWORD dwHeapFlagsOffset = 0x70;
     DWORD dwHeapForceFlagsOffset = 0x74;
 #endif // _WIN64
-    // Check whether the process heap is an NT heap.
+    // 프로세스의 heap이 NT heap인지 검사
     if (*(PDWORD)(pHeapBase + dwSignatureOffset) != 0xFFEEFFEE)
         return false;
 
